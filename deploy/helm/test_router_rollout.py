@@ -345,6 +345,76 @@ class ModelClaimRolloutTest(unittest.TestCase):
 
 
 class ConfigMapRolloutTest(unittest.TestCase):
+    def test_switch_decision_model_preserves_unrelated_live_edits(self) -> None:
+        templates = ("configmap.yaml",)
+        primary = {
+            "provider": "model_runtime",
+            "artifact": "vllm-sr/vela3-fast",
+            "device": "cpu",
+        }
+        values = {
+            "dashboard": {"enabled": False},
+            "persistence": {"enabled": False},
+            "configMap": {"applyValuesRevision": "r1"},
+            "decisionModel": {"deployment": "primary"},
+            "config": {
+                "global": {"model_catalog": {"deployments": {"primary": primary}}}
+            },
+        }
+        installed = render(values, templates=templates)[0]
+        live = yaml.safe_load(installed["data"]["config.yaml"])
+        deployments = live["global"]["model_catalog"]["deployments"]
+        deployments["primary"]["device"] = "auto"
+        deployments["standby"] = {**primary, "device": "auto"}
+        installed["data"]["config.yaml"] = yaml.safe_dump(live)
+        with (
+            TemporaryDirectory() as directory,
+            lookup_kubeconfig(Path(directory), config_map=installed) as kubeconfig,
+        ):
+
+            def upgrade(overrides: dict) -> dict:
+                manifest = render(
+                    {**values, **overrides},
+                    "--is-upgrade",
+                    "--dry-run=server",
+                    "--kubeconfig",
+                    str(kubeconfig),
+                    templates=templates,
+                )[0]
+                return yaml.safe_load(manifest["data"]["config.yaml"])
+
+            self.assertEqual(upgrade({}), live)
+            existing = upgrade({"decisionModel": {"deployment": "standby"}})
+            catalog = existing["global"]["model_catalog"]
+            self.assertEqual(
+                catalog["system"]["decision_model"]["deployment"], "standby"
+            )
+            self.assertEqual(catalog["deployments"], deployments)
+
+            switch = {"decisionModel": {"deployment": "canary"}}
+            with self.assertRaisesRegex(
+                AssertionError, "decisionModel.deployment.*canary"
+            ):
+                upgrade(switch)
+
+            for key in ("config", "configOverride"):
+                with self.subTest(key=key):
+                    desired = yaml.safe_load(installed["data"]["config.yaml"])
+                    desired["global"]["model_catalog"]["deployments"] = {
+                        "primary": primary,
+                        "canary": primary,
+                        "unused": primary,
+                    }
+                    result = upgrade({**switch, key: desired})
+                    catalog = result["global"]["model_catalog"]
+                    self.assertEqual(
+                        catalog["system"]["decision_model"]["deployment"], "canary"
+                    )
+                    self.assertEqual(
+                        catalog["deployments"],
+                        {**deployments, "canary": primary},
+                    )
+
     def test_dashboard_management_noop_preserves_config_and_pod_template(self) -> None:
         values = {"dashboard": {"enabled": True}, "persistence": {"enabled": False}}
         templates = ("configmap.yaml", "deployment.yaml")

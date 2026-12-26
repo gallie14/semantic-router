@@ -558,7 +558,7 @@ v0.5
 Resolve the Router config once so every template consumer observes the same
 atomic deployment-tooling override instead of Helm's recursive map coalescing.
 */}}
-{{- define "semantic-router.effectiveConfig" -}}
+{{- define "semantic-router.valuesConfig" -}}
 {{- $config := deepCopy .Values.config -}}
 {{- if and (hasKey .Values "configOverride") (ne .Values.configOverride nil) -}}
 {{-   if not (kindIs "map" .Values.configOverride) -}}
@@ -569,6 +569,11 @@ atomic deployment-tooling override instead of Helm's recursive map coalescing.
 {{-   end -}}
 {{-   $config = deepCopy .Values.configOverride -}}
 {{- end -}}
+{{- toYaml $config -}}
+{{- end }}
+
+{{- define "semantic-router.effectiveConfig" -}}
+{{- $config := include "semantic-router.valuesConfig" . | fromYaml -}}
 {{- $liveConfig := include "semantic-router.liveConfig" . -}}
 {{- $preserveLiveConfig := ne (trim $liveConfig) "" -}}
 {{- if $preserveLiveConfig -}}

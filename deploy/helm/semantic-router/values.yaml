@@ -323,7 +323,9 @@ configOverride: null
 # -- Optional default judgment deployment reference, for example
 # {deployment: primary}. Artifact, device and revision belong in
 # config.global.model_catalog.deployments. Empty preserves the config's choice.
-# A changed deployment reference is applied to the live config on upgrade.
+# On upgrade, a changed reference reuses the live deployment if present.
+# Otherwise the chart copies only that deployment from configOverride or
+# config and fails the upgrade if neither the live nor desired config has it.
 decisionModel: {}
 # Runtime management APIs may update the live Router ConfigMap after install.
 configMap:

@@ -120,10 +120,13 @@
 {{- $liveGlobal := (get $live "global") | default (dict) -}}
 {{- $liveCatalog := (get $liveGlobal "model_catalog") | default (dict) -}}
 {{- $liveSystem := (get $liveCatalog "system") | default (dict) -}}
-{{- $desiredCatalog := (get $global "model_catalog") | default (dict) -}}
-{{- $desiredDeployments := (get $desiredCatalog "deployments") | default (dict) -}}
-{{- if hasKey $desiredDeployments $decisionModel -}}
 {{- $liveDeployments := (get $liveCatalog "deployments") | default (dict) -}}
+{{- if not (hasKey $liveDeployments $decisionModel) -}}
+{{- $desired := include "semantic-router.valuesConfig" . | fromYaml -}}
+{{- $desiredDeployments := dig "global" "model_catalog" "deployments" (dict) $desired -}}
+{{- if not (hasKey $desiredDeployments $decisionModel) -}}
+{{- fail (printf "decisionModel.deployment %q is missing from the live config and chart values. Declare it under global.model_catalog.deployments in config or configOverride" $decisionModel) -}}
+{{- end -}}
 {{- $_ := set $liveDeployments $decisionModel (get $desiredDeployments $decisionModel) -}}
 {{- $_ := set $liveCatalog "deployments" $liveDeployments -}}
 {{- end -}}
