@@ -54,8 +54,12 @@ installs the default PyPI build, which is the CUDA build on Linux. `rocm`
 installs wheels from `https://download.pytorch.org/whl/rocm7.1` and applies on
 Linux. The three extras are mutually exclusive.
 
-`download_data.py` needs the `download` group. Upload and safetensors
-evaluation need the `publish` group:
+`download_data.py` needs the `download` group. Audio preparation reads
+file paths or embedded bytes with SoundFile and uses librosa to resample
+to 16 kHz mono. It does not require TorchCodec. On systems without a
+bundled libsndfile, install the system libsndfile package.
+
+Upload and safetensors evaluation need the `publish` group.
 
 ```bash
 uv sync --locked --project src/training/model_embeddings/multimodal/large \

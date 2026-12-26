@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import io
 import json
 import os
 import zipfile
@@ -227,7 +228,6 @@ def build_coco_records(num_samples: int):
     dataset = load_dataset(
         "HuggingFaceM4/COCO",
         split=split,
-        trust_remote_code=True,
     )
 
     image_root = None
@@ -335,12 +335,24 @@ def _load_audio_dataset(dataset_name: str):
             cfg["path"],
             cfg["config"],
             split=split,
-            trust_remote_code=True,
         )
         for split in cfg["splits"]
     ]
     dataset = datasets[0] if len(datasets) == 1 else concatenate_datasets(datasets)
-    return dataset.cast_column(cfg["audio_col"], Audio(sampling_rate=16000)), cfg
+    return dataset.cast_column(cfg["audio_col"], Audio(decode=False)), cfg
+
+
+def _write_audio_sample(path: str, audio: dict) -> None:
+    # Hub rows may carry the audio bytes with a non-local path. Read the
+    # bytes first, and open a path only for a file-backed row.
+    source = io.BytesIO(audio["bytes"]) if audio["bytes"] is not None else audio["path"]
+    samples, rate = sf.read(source, dtype="float32", always_2d=True)
+    mono = samples.mean(axis=1)
+    if rate != 16000:
+        import librosa
+
+        mono = librosa.resample(mono, orig_sr=rate, target_sr=16000)
+    sf.write(path, mono, 16000)
 
 
 def build_audio_records(
@@ -398,7 +410,7 @@ def build_audio_records(
             continue
         rel_path = f"{prefix}_{idx:06d}.wav"
         abs_path = os.path.join(audio_root, rel_path)
-        sf.write(abs_path, audio["array"], audio["sampling_rate"])
+        _write_audio_sample(abs_path, audio)
         rows.append({"path": abs_path, "text": text})
         pending_records.append(
             {
