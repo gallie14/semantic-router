@@ -46,6 +46,7 @@ jobs:
           python-version: "3.12"
 
       - name: Cache pinned runtime models
+        if: github.event_name != 'schedule'
         uses: actions/cache@v4
         with:
           path: .cache/model-runtime
